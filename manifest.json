@@ -1,0 +1,18 @@
+{
+  "name": "Робик — мой первый робот",
+  "short_name": "Робик",
+  "description": "Мой первый робот в телефоне",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f3ee",
+  "theme_color": "#f5f3ee",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
