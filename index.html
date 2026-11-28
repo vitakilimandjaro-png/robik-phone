@@ -39,7 +39,7 @@
 </main>
 <script>
   const $=id=>document.getElementById(id), chat=$('chat');
-  const normalize=s=>s.toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[.,!?;:…—–-]/g,' ').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
+  const normalize=s=>s.toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[.,!?;:…—–-]/g,' ').replace(/[^a-zа-яё0-9\s]/gi,' ').replace(/\s+/g,' ').trim();
   let rules=[]; try{rules=JSON.parse(localStorage.getItem('robik-rules')||'[]')}catch{}
   function drawRules(){ $('rules').innerHTML=''; rules.forEach(r=>{const el=document.createElement('span');el.className='chip';el.textContent='«'+r.q+'» → «'+(r.kind&&r.kind!=='say'?({dance:'танец',freeze:'стоп',sleep:'сон',wake:'пробуждение'}[r.kind]):r.a)+'»';$('rules').append(el)}) }
   function bubble(text,who){const el=document.createElement('div');el.className='bubble '+who;el.textContent=text;chat.append(el);chat.scrollTop=chat.scrollHeight}
