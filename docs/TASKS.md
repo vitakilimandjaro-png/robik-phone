@@ -33,17 +33,17 @@ This backlog separates verified work from proposals. Priorities are provisional 
 
 ## First photo perception integration — implementation scaffold
 - [x] Add phone photo/gallery selection, preview, explicit consent, and analyze button.
-- [x] Add minimal Node.js API, server-side Roboflow/OpenAI adapters, and password-protected sessions.
+- [x] Add minimal Node.js API, server-side Roboflow/OpenAI adapters, and unauthenticated LAN-only access.
 - [x] Keep Roboflow detections separate from OpenAI interpretation; make OpenAI image forwarding configurable.
 - [x] P1: Fix Roboflow request to Direct Model Inference (base64 body, `application/x-www-form-urlencoded`, Bearer auth).
 - [x] P2: Return partial results when OpenAI fails; render detections independently on the frontend.
-- [x] P4: Add `node:test` tests covering auth, validation, Roboflow request format, full success, and partial-result path.
+- [x] P4: Add `node:test` tests covering validation, no-password LAN access, Roboflow request format, full success, and partial-result path.
 - [x] Make `server.js` importable for tests (`require.main === module`, `module.exports`), keeping `node server/server.js` behavior unchanged.
 - [ ] Configure real Roboflow API key and project/version on the server.
 - [ ] Configure OpenAI API key and user-selected model on the server.
 - [ ] Choose HTTPS hosting/origin and deploy only after explicit approval.
 - [ ] Run end-to-end tests on real apartment photos and record model quality/cost observations.
-- [ ] Verify photo capture, existing chat, speech, orientation, and session behavior on target phone/browser.
+- [ ] Verify photo capture, existing chat, speech, orientation, and passwordless LAN access behavior on target phone/browser.
 - [ ] Exercise the partial-result path with real keys (Roboflow OK + OpenAI intentionally failing) and record the result.
 
 ## Known non-blockers (recorded for later)

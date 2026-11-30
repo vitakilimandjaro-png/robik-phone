@@ -51,3 +51,8 @@
 **Decision:** Move `server.listen(...)` and signal handlers into `if (require.main === module) { ... }`, and add `module.exports = { server, config }` at the end of `server/server.js`.
 
 **Consequence:** Importing `server/server.js` from `server/server.test.js` does not start the server. Running `node server/server.js` behaves exactly as before. This is the only change made for testability; no other architectural change was introduced.
+
+
+## Home-LAN prototype: password authentication removed
+
+Password/session authentication has been removed from the photo-analysis endpoint and phone UI at the user's request. The prototype is intended to run only on a trusted home Wi-Fi network. Origin validation, no-CORS behavior, request rate limiting, explicit photo consent, image size/type/signature validation, and security headers remain enabled. These controls are not authentication: any device able to reach the server on the LAN may call the analysis endpoint. Bind to the LAN interface (`HOST=0.0.0.0`) and set `APP_ORIGIN` to the laptop's exact private-LAN address and port. Do not expose the port to the public internet or configure router port forwarding.

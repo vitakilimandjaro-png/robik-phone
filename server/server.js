@@ -3,12 +3,10 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const crypto = require("node:crypto");
 
 const ROOT = path.resolve(__dirname, "..");
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_JSON_BYTES = Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 64 * 1024;
-const SESSION_TTL_SECONDS = 8 * 60 * 60;
 
 function loadEnvFile() {
   const filename = path.join(ROOT, ".env");
@@ -32,11 +30,9 @@ function required(name) {
 
 function getConfig() {
   const config = {
-    host: process.env.HOST || "127.0.0.1",
+    host: process.env.HOST || "0.0.0.0",
     port: Number(process.env.PORT || 8787),
     origin: required("APP_ORIGIN"),
-    password: required("ROBIK_ACCESS_PASSWORD"),
-    sessionSecret: required("ROBIK_SESSION_SECRET"),
     roboflowKey: required("ROBOFLOW_API_KEY"),
     roboflowModel: required("ROBOFLOW_MODEL_ID"),
     roboflowUrl: (process.env.ROBOFLOW_API_URL || "https://serverless.roboflow.com").replace(/\/+$/, ""),
@@ -51,14 +47,11 @@ function getConfig() {
   config.origin = origin.origin;
   if (config.production && origin.protocol !== "https:") throw new Error("APP_ORIGIN must use HTTPS in production");
   if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) throw new Error("PORT must be a valid TCP port");
-  if (config.password.length < 16) throw new Error("ROBIK_ACCESS_PASSWORD must contain at least 16 characters");
-  if (config.sessionSecret.length < 32) throw new Error("ROBIK_SESSION_SECRET must contain at least 32 characters");
   if (!/^[A-Za-z0-9_-]+\/\d+$/.test(config.roboflowModel)) throw new Error("ROBOFLOW_MODEL_ID must use the project-slug/version format");
   return config;
 }
 
 const config = getConfig();
-const sessions = new Map();
 const rateBuckets = new Map();
 
 function send(res, status, data, headers = {}) {
@@ -73,40 +66,6 @@ function securityHeaders(res) {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
   if (config.production) res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-}
-
-function constantTimeEqual(a, b) {
-  const left = Buffer.from(String(a));
-  const right = Buffer.from(String(b));
-  return left.length === right.length && crypto.timingSafeEqual(left, right);
-}
-
-function parseCookies(header = "") {
-  const result = {};
-  for (const part of header.split(";")) {
-    const index = part.indexOf("=");
-    if (index > 0) {
-      try { result[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim()); }
-      catch { /* Ignore malformed cookie values. */ }
-    }
-  }
-  return result;
-}
-
-function makeSessionCookie(id, expires) {
-  const payload = `${id}.${expires}`;
-  const signature = crypto.createHmac("sha256", config.sessionSecret).update(payload).digest("hex");
-  return `${payload}.${signature}`;
-}
-
-function validSession(req) {
-  const cookie = parseCookies(req.headers.cookie).robik_session || "";
-  const match = cookie.match(/^([a-f0-9]{32})\.(\d{10})\.([a-f0-9]{64})$/);
-  if (!match || Number(match[2]) < Math.floor(Date.now() / 1000)) return null;
-  const expected = crypto.createHmac("sha256", config.sessionSecret).update(`${match[1]}.${match[2]}`).digest("hex");
-  if (!constantTimeEqual(match[3], expected)) return null;
-  const storedExpiry = sessions.get(match[1]);
-  return storedExpiry === Number(match[2]) ? match[1] : null;
 }
 
 function checkOrigin(req, res) {
@@ -241,33 +200,8 @@ const server = http.createServer(async (req, res) => {
     send(res, 200, { openAIImageEnabled: config.openaiSendImage });
     return;
   }
-  if (req.method === "GET" && pathname === "/api/session") {
-    send(res, 200, { authenticated: Boolean(validSession(req)) });
-    return;
-  }
-  if (req.method === "POST" && pathname === "/api/session") {
-    if (!checkOrigin(req, res) || !rateLimit(req, res, "login", 5, 15 * 60 * 1000)) return;
-    if (!(req.headers["content-type"] || "").startsWith("application/json")) { send(res, 415, { error: "Send JSON." }); return; }
-    try {
-      const body = await readJson(req, 4096);
-      if (!constantTimeEqual(body.password || "", config.password)) { send(res, 401, { error: "Incorrect password." }); return; }
-      const id = crypto.randomBytes(16).toString("hex");
-      const expires = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
-      sessions.set(id, expires);
-      send(res, 200, { authenticated: true }, { "Set-Cookie": `robik_session=${makeSessionCookie(id, expires)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_SECONDS}${config.production ? "; Secure" : ""}` });
-    } catch (error) { send(res, error.status || 400, { error: error.message }); }
-    return;
-  }
-  if (req.method === "DELETE" && pathname === "/api/session") {
-    if (!checkOrigin(req, res)) return;
-    const id = validSession(req);
-    if (id) sessions.delete(id);
-    send(res, 200, { authenticated: false }, { "Set-Cookie": `robik_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${config.production ? "; Secure" : ""}` });
-    return;
-  }
   if (req.method === "POST" && pathname === "/api/analyze") {
     if (!checkOrigin(req, res)) return;
-    if (!validSession(req)) { send(res, 401, { error: "Sign in before analyzing photos." }); return; }
     if (!rateLimit(req, res, "analyze", 20, 60 * 60 * 1000)) return;
     if (!(req.headers["content-type"] || "").startsWith("application/json")) { send(res, 415, { error: "Send JSON." }); return; }
     try {

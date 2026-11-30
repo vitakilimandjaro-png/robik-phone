@@ -48,3 +48,6 @@ Robik is a phone-first prototype with a long-term goal of becoming a home assist
 - Do not deploy or publish to a live site without explicit user approval.
 - GitHub is the shared source of truth for committed files. A local Codex checkout must still fetch/pull changes; it does not update automatically.
 - Do not claim that external API integration works until a real request with real keys has been executed and its result recorded (without secrets).
+
+
+**Access model update:** password/session login has been removed for the trusted home-Wi-Fi prototype. The analysis endpoint relies on Origin validation, rate limiting, explicit consent, and image validation; these do not authenticate LAN clients. Keep the service off the public internet.

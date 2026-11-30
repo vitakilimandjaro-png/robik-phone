@@ -8,8 +8,6 @@ process.env.HOST = "127.0.0.1";
 process.env.PORT = "8787";
 process.env.NODE_ENV = "development";
 process.env.APP_ORIGIN = "http://127.0.0.1:0";
-process.env.ROBIK_ACCESS_PASSWORD = "test-password-1234567890";
-process.env.ROBIK_SESSION_SECRET = "test-secret-1234567890-abcdefghijklmnop";
 process.env.ROBOFLOW_API_KEY = "rf-test-key";
 process.env.ROBOFLOW_MODEL_ID = "test-model/1";
 process.env.ROBOFLOW_API_URL = "https://serverless.roboflow.com";
@@ -48,7 +46,6 @@ const VALID_PNG =
 
 const ORIGIN = config.origin;
 let baseUrl;
-let sessionCookie;
 
 function httpJson(url, body, extraHeaders = {}) {
   return originalFetch(url, {
@@ -59,7 +56,7 @@ function httpJson(url, body, extraHeaders = {}) {
 }
 
 function analyze(body, extraHeaders = {}) {
-  return httpJson(`${baseUrl}/api/analyze`, body, { Cookie: sessionCookie, ...extraHeaders });
+  return httpJson(`${baseUrl}/api/analyze`, body, extraHeaders);
 }
 
 test.before(async () => {
@@ -69,15 +66,15 @@ test.before(async () => {
   });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-  const login = await httpJson(`${baseUrl}/api/session`, { password: process.env.ROBIK_ACCESS_PASSWORD });
-  assert.equal(login.status, 200);
-  const setCookie = login.headers.get("set-cookie");
-  assert.ok(setCookie && setCookie.includes("robik_session="));
-  sessionCookie = setCookie.split(";")[0];
 });
 
 test.after(async () => {
   await new Promise((resolve) => server.close(resolve));
+});
+
+test("GET /api/session удалён вместе с парольной авторизацией", async () => {
+  const res = await originalFetch(`${baseUrl}/api/session`, { headers: { Origin: ORIGIN } });
+  assert.equal(res.status, 404);
 });
 
 test("GET /api/config возвращает режим OPENAI_SEND_IMAGE", async () => {
@@ -87,27 +84,12 @@ test("GET /api/config возвращает режим OPENAI_SEND_IMAGE", async 
   assert.deepEqual(body, { openAIImageEnabled: false });
 });
 
-test("GET /api/session без cookie → authenticated:false", async () => {
-  const res = await originalFetch(`${baseUrl}/api/session`, { headers: { Origin: ORIGIN } });
-  const body = await res.json();
-  assert.equal(body.authenticated, false);
-});
-
-test("POST /api/analyze без сессии → 401", async () => {
-  mockState.roboflow = () => mockResponse({ predictions: [] });
-  mockState.openai = () => mockResponse({ output_text: "x" });
-  const res = await httpJson(`${baseUrl}/api/analyze`, {
-    imageDataUrl: VALID_PNG, question: "", consent: true,
-  });
-  assert.equal(res.status, 401);
-});
-
-test("POST /api/analyze с сессией, но без consent → 400", async () => {
+test("POST /api/analyze без пароля и без consent → 400", async () => {
   const res = await analyze({ imageDataUrl: VALID_PNG, question: "", consent: false });
   assert.equal(res.status, 400);
 });
 
-test("POST /api/analyze с невалидным imageDataUrl → 415", async () => {
+test("POST /api/analyze без пароля с невалидным imageDataUrl → 415", async () => {
   const res = await analyze({
     imageDataUrl: "data:text/plain;base64,aGVsbG8=", question: "", consent: true,
   });

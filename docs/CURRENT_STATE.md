@@ -16,7 +16,7 @@ The page currently supports a simple text conversation, rule-based replies, teac
 The PWA has an explicit photo selection / preview / consent flow and a same-origin Node.js backend (`server/server.js`). The analysis path is:
 
 1. Frontend sends `POST /api/analyze` with `imageDataUrl` (base64 data URL), optional question, and explicit `consent: true`.
-2. Backend validates session, origin, format, size (≤ 5 MB), and MIME signature.
+2. Backend validates origin, request rate, explicit consent, format, size (≤ 5 MB), and MIME signature. Password sessions are removed for trusted home-LAN use.
 3. Backend calls Roboflow **Direct Model Inference** at `https://serverless.roboflow.com/{project-slug}/{version}` with `Authorization: Bearer <KEY>`, `Content-Type: application/x-www-form-urlencoded`, and the raw base64 image as the request body.
 4. Backend calls OpenAI Responses API. Image forwarding to OpenAI is controlled by `OPENAI_SEND_IMAGE`; default is `false`.
 5. Backend returns `{ detections, interpretation, interpretationError, openAIImageEnabled }`. If OpenAI fails after Roboflow succeeded, the server still returns `200` with `interpretation: null` and a non-empty `interpretationError`. The frontend renders detections independently of OpenAI and shows a separate bot message for the interpretation error.
@@ -39,3 +39,6 @@ To allow tests to control server lifecycle, `server/server.js` uses `if (require
 
 ## GitHub write status
 The connected GitHub integration could read repository metadata and files. A create-file attempt for this documentation was rejected with HTTP 403 (`Resource not accessible by integration`). Therefore no documentation file or commit has been confirmed in the repository. Do not assume the write permission issue is resolved.
+
+
+**Access model update:** password/session login has been removed for the trusted home-Wi-Fi prototype. The analysis endpoint relies on Origin validation, rate limiting, explicit consent, and image validation; these do not authenticate LAN clients. Keep the service off the public internet.
